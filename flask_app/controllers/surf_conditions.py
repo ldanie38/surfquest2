@@ -1,236 +1,213 @@
-from flask import render_template, request, redirect, session, flash, jsonify
-from flask_app.config.mysqlconnection import connectToMySQL
-from flask_app import app
+from datetime import datetime, timezone
+import math
+
 import requests
-from geopy.geocoders import GoogleV3
-import os
+from flask import render_template, request
 
-#  Google Maps API key from environment variables
-api_key = os.getenv("GOOGLE_MAPS_API_KEY")  
+from flask_app import app
 
-# Initialize GoogleV3 geolocator with my API key
-geolocator = GoogleV3(api_key="AIzaSyCR3oDGLh4JBoSYOZedCAMQh7VY_63jVMw") # gets the coordinates
 
-STORMGLASS_API_KEY = "5444b2d0-1b36-11f0-bda0-0242ac130003-5444b32a-1b36-11f0-bda0-0242ac130003" # gets surf/weather
-STORMGLASS_URL = "https://api.stormglass.io/v2/weather/point"
+GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
+MARINE_FORECAST_URL = "https://marine-api.open-meteo.com/v1/marine"
+WEATHER_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+REQUEST_TIMEOUT_SECONDS = 12
 
-@app.route('/conditions')
+
+@app.route("/conditions")
 def conditions():
-    return render_template('conditions.html')
+    return render_template("conditions.html")
 
-def classify_wind_direction(wind_direction, coastline_orientation):
-    # Calculate difference between wind direction and coastline orientation
-    difference = (wind_direction - coastline_orientation) % 360
-    if 45 <= difference <= 135:
-        return "Onshore"
-    elif 225 <= difference <= 315:
-        return "Offshore"
-    else:
-        return "Parallel to Shore"
+
+def _coordinates_from_form(form):
+    latitude_text = (form.get("latitude") or "").strip()
+    longitude_text = (form.get("longitude") or "").strip()
+
+    if bool(latitude_text) != bool(longitude_text):
+        raise ValueError("Enter both latitude and longitude, or leave both blank.")
+
+    if latitude_text and longitude_text:
+        try:
+            latitude = float(latitude_text)
+            longitude = float(longitude_text)
+        except ValueError as exc:
+            raise ValueError("Latitude and longitude must be numbers.") from exc
+        if not math.isfinite(latitude) or not -90 <= latitude <= 90:
+            raise ValueError("Latitude must be between -90 and 90.")
+        if not math.isfinite(longitude) or not -180 <= longitude <= 180:
+            raise ValueError("Longitude must be between -180 and 180.")
+        return latitude, longitude
+
+    location = (form.get("location") or "").strip()
+    country = (form.get("country") or "").strip()
+    province = (form.get("province") or "").strip()
+    if not location:
+        raise ValueError("Enter a beach or coastal location.")
+
+    search_name = ", ".join(part for part in (location, province, country) if part)
+    response = requests.get(
+        GEOCODING_URL,
+        params={"name": search_name, "count": 1, "language": "en", "format": "json"},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    results = response.json().get("results") or []
+    if not results:
+        raise ValueError(f"Could not find '{search_name}'. Try a more specific location or enter coordinates.")
+    return float(results[0]["latitude"]), float(results[0]["longitude"])
+
+
+def _number_at(hourly, key, index):
+    values = (hourly or {}).get(key) or []
+    if index >= len(values) or values[index] is None:
+        return None
+    try:
+        number = float(values[index])
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _first_future_hour(times):
+    now = datetime.now(timezone.utc)
+    for index, value in enumerate(times):
+        try:
+            forecast_time = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if forecast_time.tzinfo is None or forecast_time.astimezone(timezone.utc) >= now:
+            return index
+    return 0
+
+
+def _display_time(value):
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.strftime("%a, %b %d · %I:%M %p").replace(" 0", " ")
+    except ValueError:
+        return str(value)
+
+
+def _rounded(value, places=1):
+    return round(value, places) if value is not None else None
+
 
 @app.route("/surf_conditions", methods=["POST"])
 def surf_conditions():
-    # Retrieve user inputs
-    location = request.form.get("location")
-    country = request.form.get("country")
-    province = request.form.get("province")
-
-    if not location:
-        return render_template("error.html", message="Please enter a location.")
-
-    # Combine inputs into a full address for geocoding
-    full_address = location
-    if country:
-        full_address += f", {country}"
-    if province:
-        full_address += f", {province}"
-    
-    print(f"Full address for geocoding: {full_address}")
-
-    # Step 1: Geocode the location to get latitude and longitude
-    try:
-        geolocation = geolocator.geocode(full_address)
-        if not geolocation:
-            return render_template("error.html", message=f"Could not find '{full_address}'. Try another.")
-        lat, lng = geolocation.latitude, geolocation.longitude
-        print(f"Geocoded: lat={lat}, lng={lng}")
-    except Exception as e:
-        return render_template("error.html", message=f"Geocoding error: {str(e)}")
-
-    # Step 2: Fetch surf conditions from the Stormglass API
-    headers = {"Authorization": STORMGLASS_API_KEY}
-    print("Headers:", headers) 
-    params = {
-        "lat": lat,
-        "lng": lng,
-        "params": "waveHeight,windSpeed,windDirection,airTemperature,precipitation,seaLevel",
-        "source": "sg"  # Primary source
-    }
-
-    # Mock Data for Development
-
-    mock_response = {
-    'hours': [
-        {'waveHeight': {'sg': 0.95}, 
-         'windDirection': {'sg': 240.33}, 
-         'windSpeed': {'sg': 9.06},'airTemperature': {'sg': 18.5},'precipitation': {'sg': 0.2},
-         'seaLevel': {'sg': 1.8}}
-    ]
-    
-    }
-    
+    location = (request.form.get("location") or "").strip()
+    country = (request.form.get("country") or "").strip()
+    province = (request.form.get("province") or "").strip()
 
     try:
-        response = requests.get(STORMGLASS_URL, params=params, headers=headers)
-        # Debugging: Print response details
-        print("API Response Status Code:", response.status_code)
-        print("API Response Text:", response.text)
-        if response.status_code == 200:
-            surf_data = response.json()
-            print("Using real API data for surf conditions.")
-            if not response.text.strip():
-                return render_template("error.html", message="Empty response from API.")
-        else:
-            print("API call failed. Switching to mock data.")
-            surf_data = mock_response
-    except Exception as e:
-        print(f"Error occurred: {e}. Switching to mock data.")
-        surf_data = mock_response
-    # **DEBUGGING STEP: Print API response**
-    print("Stormglass API response:", surf_data)
-    
+        latitude, longitude = _coordinates_from_form(request.form)
+    except ValueError as exc:
+        return render_template("error.html", message=str(exc)), 400
+    except requests.RequestException:
+        return render_template(
+            "error.html",
+            message="Location lookup is temporarily unavailable. Please try again in a few minutes.",
+        ), 503
 
-    # Debugging: Print extracted tide data
+    try:
+        marine_response = requests.get(
+            MARINE_FORECAST_URL,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "hourly": "wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period",
+                "forecast_days": 7,
+                "timezone": "auto",
+                "cell_selection": "sea",
+            },
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        marine_response.raise_for_status()
+        marine_data = marine_response.json()
 
-    
+        weather_response = requests.get(
+            WEATHER_FORECAST_URL,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "hourly": "temperature_2m,wind_speed_10m,wind_direction_10m,precipitation_probability",
+                "forecast_days": 7,
+                "timezone": "auto",
+                "temperature_unit": "fahrenheit",
+                "wind_speed_unit": "mph",
+            },
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        weather_response.raise_for_status()
+        weather_data = weather_response.json()
+    except (requests.RequestException, KeyError, TypeError, ValueError):
+        app.logger.warning("Open-Meteo forecast request failed for the submitted location.")
+        return render_template(
+            "error.html",
+            message="The forecast is temporarily unavailable. Please try again in a few minutes.",
+        ), 503
 
+    marine_hourly = marine_data.get("hourly") or {}
+    weather_hourly = weather_data.get("hourly") or {}
+    times = marine_hourly.get("time") or []
+    weather_times = weather_hourly.get("time") or []
+    if not times or not weather_times:
+        return render_template(
+            "error.html",
+            message="The forecast provider did not return hourly data for this location.",
+        ), 503
 
-          
-    def safe_convert(value):
-        """Convert data to float, or return 'No data available'."""
-        try:
-            return round(float(value), 2)  # Rounded for better readability
-        except (TypeError, ValueError):
-            return "No data available"
+    weather_index_by_time = {value: index for index, value in enumerate(weather_times)}
+    start_index = _first_future_hour(times)
+    forecast_hours = []
 
-    wave_height = safe_convert(surf_data.get('hours', [{}])[0].get('waveHeight', {}).get('sg', "No data available"))
-    wind_speed = safe_convert(surf_data.get('hours', [{}])[0].get('windSpeed', {}).get('sg', "No data available"))
-    wind_direction = safe_convert(surf_data.get('hours', [{}])[0].get('windDirection', {}).get('sg', "No data available"))
-    precipitation = safe_convert(surf_data.get('hours', [{}])[0].get('precipitation', {}).get('sg', "No data available"))
-    air_temperature = safe_convert(surf_data.get('hours', [{}])[0].get('airTemperature', {}).get('sg', "No data available"))
-    tide_height = safe_convert(surf_data.get('hours', [{}])[0].get('seaLevel', {}).get('sg', "No data available"))
+    for marine_index in range(start_index, min(start_index + 24, len(times))):
+        time_value = times[marine_index]
+        weather_index = weather_index_by_time.get(time_value)
+        if weather_index is None:
+            continue
 
-    
+        wave_height_m = _number_at(marine_hourly, "wave_height", marine_index)
+        swell_height_m = _number_at(marine_hourly, "swell_wave_height", marine_index)
+        forecast_hours.append({
+            "time": _display_time(time_value),
+            "wave_height_ft": _rounded(wave_height_m * 3.28084, 1) if wave_height_m is not None else None,
+            "wave_direction": _rounded(_number_at(marine_hourly, "wave_direction", marine_index), 0),
+            "wave_period": _rounded(_number_at(marine_hourly, "wave_period", marine_index), 1),
+            "swell_height_ft": _rounded(swell_height_m * 3.28084, 1) if swell_height_m is not None else None,
+            "swell_direction": _rounded(_number_at(marine_hourly, "swell_wave_direction", marine_index), 0),
+            "swell_period": _rounded(_number_at(marine_hourly, "swell_wave_period", marine_index), 1),
+            "wind_speed_mph": _rounded(_number_at(weather_hourly, "wind_speed_10m", weather_index), 1),
+            "wind_direction": _rounded(_number_at(weather_hourly, "wind_direction_10m", weather_index), 0),
+            "air_temperature_f": _rounded(_number_at(weather_hourly, "temperature_2m", weather_index), 1),
+            "precipitation_probability": _rounded(
+                _number_at(weather_hourly, "precipitation_probability", weather_index), 0
+            ),
+        })
 
+    if not forecast_hours:
+        return render_template(
+            "error.html",
+            message="The forecast provider did not return matching marine and weather times for this location.",
+        ), 503
 
-    #air_temp
-    if air_temperature is not None and isinstance(air_temperature, (int, float)):
-        air_temperature_f = round((float(air_temperature) * 9/5) + 32, 2)
-    else:
-        air_temperature_f = "No data available"
-
-    print("Converted air temperature (°F):", air_temperature_f)
-    
-    #precipitation
-    if precipitation != "No data available":
-        precipitation_val = float(precipitation)
-        # Define thresholds for a simple chance-of-rain estimate:
-        # This logic is arbitrary and should be calibrated based on your needs.
-        if precipitation_val == 0:
-            chance_of_rain = 0
-        elif precipitation_val < 0.1:
-            chance_of_rain = 10
-        elif precipitation_val < 1:
-            chance_of_rain = 50
-        else:
-            chance_of_rain = 90
-        rain_message = f"There is roughly a {chance_of_rain}% chance of rain."
-    else:
-        rain_message = "Precipitation data is not available."
-        
-
-    # Convert wave height from meters to feet if data is available
-    if wave_height != "No data available":
-        wave_height_m = float(wave_height)
-        wave_height_ft = round(wave_height_m * 3.28084, 2)
-    else:
-        wave_height_ft = "No data available"
-
-    # Calculate wind speed in mph (conversion factor: 1 m/s ≈ 2.237 mph)
-    mph_conversion_factor = 2.237
-    wind_speed_mph = round(float(wind_speed) * mph_conversion_factor, 2) if isinstance(wind_speed, (int, float)) else "No data available"
-
-    # Define coastline orientation (example: east-facing coastline with angle 90°)
-    coastline_orientation = 90
-    if isinstance(wind_direction, (int, float)):
-        wind_classification = classify_wind_direction(wind_direction, coastline_orientation)
-    else:
-        wind_classification = "No data available"
-
-    # Generate a surf conditions message using the wave height in feet
-    if wave_height != "No data available" and float(wave_height) > 1.5:
-        surf_message = f"With a wave height of {wave_height_ft} feet, it's an exciting day for experienced surfers!"
-    elif wave_height != "No data available" and float(wave_height) > 1.0:
-        surf_message = f"With a wave height of {wave_height_ft} feet, it's a decent day for some fun in the water."
-    elif wave_height != "No data available":
-        surf_message = f"Wave height is {wave_height_ft} feet. It’s a calm day—great for beginners!"
-    else:
-        surf_message = "Wave height data is not available."
-
-    if wind_classification == "Onshore":
-        wind_message = f"The wind speed is {wind_speed_mph} mph with an onshore breeze, which may make the waves a bit choppy."
-    elif wind_classification == "Offshore":
-        wind_message = f"The wind speed is {wind_speed_mph} mph with an offshore breeze—perfect for creating clean waves!"
-    else:
-        wind_message = f"The wind speed is {wind_speed_mph} mph, with the wind running parallel to the shore."
-
-    final_message = f"Surf Conditions for {location}:\n{surf_message}\n{wind_message}"
-    
-    #tide logic
-    if tide_height != "No data available":
-        tide_value = float(tide_height)
-        
-        # Define basic tide thresholds (These should be adjusted based on local tide patterns)
-        if tide_value > 1.5:
-            tide_status = "High Tide"
-        elif tide_value < 0.5:
-            tide_status = "Low Tide"
-        else:
-            tide_status = "Mid Tide"
-
-        tide_message = f"The current tide level is {tide_value} meters, classified as {tide_status}."
-    else:
-        tide_message = "Tide data is not available."
-
-
-
-    
-
+    location_label = ", ".join(part for part in (location, province, country) if part)
+    if not location_label:
+        location_label = f"{latitude:.4f}, {longitude:.4f}"
 
     return render_template(
         "surf_conditions.html",
-        location=full_address,
-        wave_height=wave_height_ft,
-        wind_direction=wind_direction,
-        wind_speed=wind_speed,
-        wind_speed_mph=wind_speed_mph,
-        wind_classification=wind_classification,
-        air_temperature_f=air_temperature_f, 
-        rain_message=rain_message, 
-        tide_message=tide_message,
-        final_message=final_message,
-        lat=lat,
-        lng=lng
+        location=location_label,
+        latitude=latitude,
+        longitude=longitude,
+        forecast_hours=forecast_hours,
+        current=forecast_hours[0],
     )
+
 
 @app.route("/test_geocoding", methods=["GET"])
 def test_geocoding():
     try:
-        location = geolocator.geocode("Long Beach, Nassau County, New York")
-        if location:
-            message = f"Latitude: {location.latitude}, Longitude: {location.longitude}"
-        else:
-            message = "Geocoding failed. Please check your API key or location."
-        return render_template("test_geocoding.html", message=message)
-    except Exception as e:
-        return render_template("test_geocoding.html", message=f"Geocoding error: {str(e)}")
+        latitude, longitude = _coordinates_from_form({"location": "Long Beach", "province": "New York"})
+        message = f"Latitude: {latitude}, Longitude: {longitude}"
+    except (ValueError, requests.RequestException):
+        message = "Location lookup is temporarily unavailable."
+    return render_template("test_geocoding.html", message=message)

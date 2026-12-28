@@ -37,6 +37,12 @@ def home():
 def register():
     """Handle user registration with validation and duplicate checks."""
 
+    password = request.form.get("password", "")
+    confirm_password = request.form.get("confirm_password", "")
+    if password != confirm_password:
+        flash("Passwords do not match.")
+        return redirect('/')
+
     if not User.validate_user(request.form):
         return redirect('/')
 
@@ -58,12 +64,16 @@ def register():
     data = {
         "username": request.form["username"],
         "email": request.form["email"],
-        "password": pw_hash
+        "password": pw_hash,
+        "is_admin": False,
     }
     
     
 
     user_id = User.save(data)
+    if not user_id:
+        flash("We could not create your account. Please try again.")
+        return redirect('/')
     session['user_id'] = user_id
     session['username'] = request.form["username"]  # Store username in session
     session['is_admin'] = False

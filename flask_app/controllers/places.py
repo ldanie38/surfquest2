@@ -20,18 +20,20 @@ def search_places():
     if not query:
         return jsonify({"error": "No query provided"}), 400
 
-    # Construct the Google Places API URL using the textsearch endpoint
-    url = f"https://maps.googleapis.com/maps/api/place/textsearch/json?query={query}&key={GOOGLE_API_KEY}"
+    if not GOOGLE_API_KEY:
+        return jsonify({"error": "Place search is not configured."}), 503
+
+    url = "https://maps.googleapis.com/maps/api/place/textsearch/json"
 
     try:
-        response = requests.get(url)
+        response = requests.get(
+            url,
+            params={"query": query, "key": GOOGLE_API_KEY},
+            timeout=8,
+        )
         response.raise_for_status()
         data = response.json()
 
-        # Debug output to the console
-        print(data)
-
-        # Return the data (which should include a 'results' field) as JSON
         return jsonify(data)
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "Failed to fetch places", "details": str(e)}), 500
+    except (requests.exceptions.RequestException, ValueError):
+        return jsonify({"error": "Failed to fetch places."}), 503

@@ -1,25 +1,17 @@
-from flask import Flask
 import os
+
+from dotenv import load_dotenv
+from flask import Flask
+
+
+# Load local configuration before creating the app or importing controllers.
+load_dotenv()
+
 app = Flask(__name__)
-app.secret_key = "secreto"
+secret_key = os.getenv("FLASK_SECRET_KEY")
+if not secret_key:
+    raise RuntimeError("FLASK_SECRET_KEY must be set before starting SurfQuest.")
+
+app.config["SECRET_KEY"] = secret_key
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "static", "uploads")
-
-# Ensure the upload folder exists.
-upload_folder = app.config.get("UPLOAD_FOLDER")
-if not os.path.exists(upload_folder):
-    os.makedirs(upload_folder)
-    
-UPLOAD_FOLDER = os.path.join(app.static_folder, 'uploads')
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-
-
-# 1. Point to static/uploads
-UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads')
-
-# 2. Make sure the folder exists on disk
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-# 3. Store it in your config for easy access
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)

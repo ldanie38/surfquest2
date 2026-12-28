@@ -1,53 +1,88 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-    <link rel="stylesheet" href="/static/css/conditions_result.css"/>
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="static/img/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-48x48.png">
-    <link rel="manifest" href="/site.webmanifest">
-
-    <link rel="stylesheet" href="https://use.typekit.net/gqv8jnv.css">
-     <title>SurfQuest</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Surf forecast for {{ location }} · SurfQuest</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/conditions_result.css') }}">
 </head>
 <body>
+  <main class="middle">
+    <h1>Surf forecast for {{ location }}</h1>
+    <p>Next forecast hour. Model forecasts can differ from conditions at an individual break.</p>
 
-    <div class='nav'>
-        <h1>Surf Conditions for {{ location }}</h1>
-    </div>
+    <section class="box" aria-label="Next forecast hour">
+      <h2>{{ current.time }}</h2>
+      <ul>
+        <li><strong>Combined wave height:</strong>
+          {% if current.wave_height_ft is not none %}{{ current.wave_height_ft }} ft{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Wave direction:</strong>
+          {% if current.wave_direction is not none %}{{ current.wave_direction }}°{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Wave period:</strong>
+          {% if current.wave_period is not none %}{{ current.wave_period }} seconds{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Swell height:</strong>
+          {% if current.swell_height_ft is not none %}{{ current.swell_height_ft }} ft{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Swell period:</strong>
+          {% if current.swell_period is not none %}{{ current.swell_period }} seconds{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Wind:</strong>
+          {% if current.wind_speed_mph is not none %}{{ current.wind_speed_mph }} mph{% else %}Unavailable{% endif %}
+          {% if current.wind_direction is not none %}from {{ current.wind_direction }}°{% endif %}
+        </li>
+        <li><strong>Air temperature:</strong>
+          {% if current.air_temperature_f is not none %}{{ current.air_temperature_f }}°F{% else %}Unavailable{% endif %}
+        </li>
+        <li><strong>Precipitation probability:</strong>
+          {% if current.precipitation_probability is not none %}{{ current.precipitation_probability }}%{% else %}Unavailable{% endif %}
+        </li>
+      </ul>
+      <p>Tide predictions are not included in this forecast.</p>
+    </section>
 
-    <div class='middle'>
-        <div class='box'>
-            <ul>
-                <li><strong>Wave Height:</strong> {{ wave_height }} meters</li>
-                <li><strong>Wind Speed:</strong> {{ wind_speed }} m/s (roughly {{ wind_speed_mph }} mph)</li>
-                <li><strong>Wind Direction:</strong> {{ wind_direction }}° ({{ wind_classification }})</li>
-                <li><strong>Air Temperature:</strong> {{ air_temperature_f }}°F</li>
-                <li><strong>Chance of Rain:</strong> {{ rain_message }}</li>
-                <li><strong>Tide:</strong> {{ tide_message }}</li>
-
-            <p>{{ final_message }}</p>
-        </div>
-        
-        <div class="map-container">
-            <iframe
-                width="500"
-                height="350"
-                frameborder="0"
-                style="border:0; width: 500px;"
-                src="https://www.google.com/maps/embed/v1/place?key=AIzaSyCR3oDGLh4JBoSYOZedCAMQh7VY_63jVMw&q={{ lat }},{{ lng }}"
-                allowfullscreen>
-            </iframe>
-        </div>
-    </div>
-    <div class="logout">
-        <a href="/home">back home</a> |
-        <a href="/logout">log out</a>
+    <section aria-labelledby="hourly-heading">
+      <h2 id="hourly-heading">Next 24 hours</h2>
+      <div class="table-wrap" style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Waves (ft)</th>
+              <th scope="col">Swell (ft)</th>
+              <th scope="col">Swell period (s)</th>
+              <th scope="col">Wind (mph)</th>
+              <th scope="col">Wind direction</th>
+              <th scope="col">Air (°F)</th>
+              <th scope="col">Rain chance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for hour in forecast_hours %}
+            <tr>
+              <th scope="row">{{ hour.time }}</th>
+              <td>{{ hour.wave_height_ft if hour.wave_height_ft is not none else '—' }}</td>
+              <td>{{ hour.swell_height_ft if hour.swell_height_ft is not none else '—' }}</td>
+              <td>{{ hour.swell_period if hour.swell_period is not none else '—' }}</td>
+              <td>{{ hour.wind_speed_mph if hour.wind_speed_mph is not none else '—' }}</td>
+              <td>{{ hour.wind_direction ~ '°' if hour.wind_direction is not none else '—' }}</td>
+              <td>{{ hour.air_temperature_f if hour.air_temperature_f is not none else '—' }}</td>
+              <td>{{ hour.precipitation_probability ~ '%' if hour.precipitation_probability is not none else '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
+    </section>
 
-    <script src="static/conditions.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
+    <p>Forecast data by <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>.
+      Marine model sources vary by location; see the
+      <a href="https://open-meteo.com/en/docs/marine-weather-api#data-sources" rel="noopener">marine data sources</a>.
+    </p>
+    <p><a href="https://www.openstreetmap.org/?mlat={{ latitude }}&amp;mlon={{ longitude }}#map=12/{{ latitude }}/{{ longitude }}" target="_blank" rel="noopener">Open this location in OpenStreetMap</a></p>
+    <p><a href="{{ url_for('conditions') }}">Check another location</a> | <a href="{{ url_for('home') }}">Back home</a></p>
+  </main>
 </body>
 </html>

@@ -16,10 +16,9 @@ class User:
 
     @classmethod
     def save(cls, data):
-        query = ''' INSERT INTO users (username, email, password, is_admin)
-        VALUES (%(username)s,%(email)s,%(password)s,%(is_admin)s));
-        '''
-        results= connectToMySQL('project').query_db(query,data)
+        query = '''INSERT INTO users (username, email, password, is_admin)
+        VALUES (%(username)s, %(email)s, %(password)s, %(is_admin)s);'''
+        results = connectToMySQL('project').query_db(query, data)
         return results
     
     @classmethod
@@ -27,7 +26,7 @@ class User:
         """Retrieve a user by ID from the database."""
         query = "SELECT * FROM users WHERE id = %(id)s LIMIT 1;"
         results = connectToMySQL('project').query_db(query, data)
-        if len(results) < 1:
+        if not results or len(results) < 1:
             return False  # No user found with this ID
         return cls(results[0])  # Return the first matching user
 
@@ -37,21 +36,25 @@ class User:
     @staticmethod
     def validate_user(data):
         is_valid = True
-        if len(data['username']) <= 1:
+        username = (data.get('username') or '').strip()
+        email = (data.get('email') or '').strip()
+        password = data.get('password') or ''
+        if len(username) <= 1:
             flash("Username must be more than one character!")
             is_valid = False
-        if len(data['email']) == 0:
+        if not email:
             flash("Email is required!")
             is_valid = False
-        if not EMAIL_REGEX.match(data['email']):
+        elif not EMAIL_REGEX.match(email):
             flash("Invalid email address!")
             is_valid = False
-        query = "SELECT * FROM users WHERE email=%(email)s"
-        results = connectToMySQL('project').query_db(query, data)
-        if len(results) != 0:
-            flash("Email is already in use!")
-            is_valid = False
-        if len(data['password']) == 0:
+        if email:
+            query = "SELECT * FROM users WHERE email=%(email)s"
+            results = connectToMySQL('project').query_db(query, {'email': email})
+            if results and len(results) != 0:
+                flash("Email is already in use!")
+                is_valid = False
+        if not password:
             flash("Password is required!")
             is_valid = False
 
@@ -61,7 +64,7 @@ class User:
     def get_by_email(cls,data):
         query = "SELECT * FROM users WHERE email = %(email)s"
         results= connectToMySQL('project').query_db(query,data)
-        if len(results) < 1:
+        if not results or len(results) < 1:
             return False
         return cls(results[0])
     
@@ -70,7 +73,7 @@ class User:
         """Retrieve a user by username from the database."""
         query = "SELECT * FROM users WHERE username = %(username)s LIMIT 1;"
         results = connectToMySQL('project').query_db(query, data)
-        if len(results) < 1:
+        if not results or len(results) < 1:
             return False  # No user found with this username
         return cls(results[0])  # Return the first matching user
 
