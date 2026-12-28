@@ -80,11 +80,6 @@ def create_latest():
 # ← send them to /home, not /
 
 
-@app.route('/debug/user/<int:id>')
-def debug_user_page(id):
-    user = User.get_by_id({'id': id})
-    return render_template('user_debug.html', user=user)
-
 @app.route('/latest/<int:id>/delete', methods=['POST'])
 def delete_latest(id):
     if not is_admin():

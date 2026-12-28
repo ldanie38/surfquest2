@@ -1,10 +1,13 @@
 from flask import redirect, request, session, flash, render_template, jsonify, url_for
 from flask_app import app
+from flask_app.controllers.blogs import allowed_file
 from flask_app.models.comment_model import Comment
 from flask_app.models.blog import BlogPost
 from flask_app.models.user_model import User
 from werkzeug.utils import secure_filename
 import os
+
+IMAGE_TYPE_MESSAGE = "Images must be PNG, JPG, JPEG or GIF files."
 
 def nest_comments(comments):
     """
@@ -49,6 +52,8 @@ def add_comment(post_id):
         image_file = request.files.get("comment_image") or request.files.get("reply_image")
         image_url = None
         if image_file and image_file.filename:
+            if not allowed_file(image_file.filename):
+                return jsonify({'success': False, 'message': IMAGE_TYPE_MESSAGE}), 400
             filename = secure_filename(image_file.filename)
             file_path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
             image_file.save(file_path)
@@ -90,6 +95,9 @@ def create_comment():
     image_file = request.files.get("comment_image") or request.files.get("reply_image")
     image_url = None
     if image_file and image_file.filename:
+        if not allowed_file(image_file.filename):
+            flash(IMAGE_TYPE_MESSAGE)
+            return redirect(f'/blog/{post_id}')
         filename = secure_filename(image_file.filename)
         file_path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
         image_file.save(file_path)

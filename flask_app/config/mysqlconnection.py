@@ -6,11 +6,15 @@ db = 'project'
 
 class MySQLConnection:
     def __init__(self, db):
-        # Check if the database URL from Heroku's JAWSDB add-on is set in the environment.
+        # Prefer the managed database URL in production; use explicit environment
+        # settings for local development. Never keep credentials in source code.
         db_url = os.environ.get('JAWSDB_URL')
         if db_url:
-            # Parse the URL and extract connection details.
             url = urlparse(db_url)
+            if url.scheme not in ("mysql", "mysql2", "mysql+pymysql"):
+                raise RuntimeError("The configured database URL must use MySQL.")
+            if not all((url.hostname, url.username, url.password, url.path.strip("/"))):
+                raise RuntimeError("The configured database URL is incomplete.")
             connection_config = {
                 'host': url.hostname,
                 'user': url.username,
@@ -21,45 +25,35 @@ class MySQLConnection:
                 'autocommit': False,
                 'port': url.port or 3306
             }
-            print("Using JAWSDB_URL from environment.")
         else:
-            # Fallback to your local development settings.
+            required = ("DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME")
+            missing = [name for name in required if not os.environ.get(name)]
+            if missing:
+                raise RuntimeError(
+                    "Database settings are missing: " + ", ".join(missing)
+                )
             connection_config = {
-                'host': 'localhost',
-                'user': 'root',
-                'password': 'Stanislav24',
-                'db': db,
+                'host': os.environ['DB_HOST'],
+                'user': os.environ['DB_USER'],
+                'password': os.environ['DB_PASSWORD'],
+                'db': os.environ['DB_NAME'],
                 'charset': 'utf8mb4',
                 'cursorclass': pymysql.cursors.DictCursor,
                 'autocommit': False
             }
-            print("Using local DB credentials.")
-
-        try:
-            self.connection = pymysql.connect(**connection_config)
-        except Exception as e:
-            print("Error connecting to the database:", e)
-            raise
+        self.connection = pymysql.connect(**connection_config)
 
     def query_db(self, query: str, data: dict = None):
         with self.connection.cursor() as cursor:
             try:
-                # Format the query with the provided data for debugging.
-                formatted_query = cursor.mogrify(query, data)
-                print("Running Query:", formatted_query)
                 cursor.execute(query, data)
-                # Handle INSERT, SELECT, UPDATE, or DELETE accordingly.
-                if query.strip().lower().startswith("insert"):
-                    self.connection.commit()
-                    return cursor.lastrowid
-                elif query.strip().lower().startswith("select"):
-                    result = cursor.fetchall()
-                    return result
-                else:
-                    self.connection.commit()
-            except Exception as e:
-                print("Something went wrong:", e)
-                return False
+                if cursor.description is not None:
+                    return cursor.fetchall()
+                self.connection.commit()
+                return cursor.lastrowid or True
+            except Exception:
+                self.connection.rollback()
+                raise
             finally:
                 self.connection.close()
 
