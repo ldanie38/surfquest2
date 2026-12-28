@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import math
 
 import requests
@@ -67,16 +67,20 @@ def _number_at(hourly, key, index):
     return number if math.isfinite(number) else None
 
 
-def _first_future_hour(times):
+def _first_future_hour(times, utc_offset_seconds):
+    # Open-Meteo returns local times without an offset when timezone=auto.
+    local_timezone = timezone(timedelta(seconds=utc_offset_seconds))
     now = datetime.now(timezone.utc)
     for index, value in enumerate(times):
         try:
             forecast_time = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         except ValueError:
             continue
-        if forecast_time.tzinfo is None or forecast_time.astimezone(timezone.utc) >= now:
+        if forecast_time.tzinfo is None:
+            forecast_time = forecast_time.replace(tzinfo=local_timezone)
+        if forecast_time >= now:
             return index
-    return 0
+    return len(times)
 
 
 def _display_time(value):
@@ -156,7 +160,7 @@ def surf_conditions():
         ), 503
 
     weather_index_by_time = {value: index for index, value in enumerate(weather_times)}
-    start_index = _first_future_hour(times)
+    start_index = _first_future_hour(times, marine_data.get("utc_offset_seconds") or 0)
     forecast_hours = []
 
     for marine_index in range(start_index, min(start_index + 24, len(times))):

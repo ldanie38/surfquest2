@@ -171,7 +171,8 @@ document.querySelectorAll("form.reply-form").forEach(form => {
         // Clear the textarea after submission
         this.querySelector("textarea").value = "";
       } else {
-        alert("Failed to post reply.");
+        const error = await response.json().catch(() => ({}));
+        alert(error.message || "Failed to post reply.");
         console.error("Error submitting reply:", response);
       }
     } catch (error) {
