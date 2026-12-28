@@ -32,6 +32,10 @@ SurfQuest uses the Open-Meteo Marine API for wave and swell forecasts and the Op
 
 The Open-Meteo free API is for non-commercial use, is limited to 10,000 calls per day, and has no uptime guarantee. Attribution is required. Check the current [Open-Meteo terms and pricing](https://open-meteo.com/en/pricing) before using this API commercially.
 
+## Buoy readings
+
+The results page also shows the latest wave height measured by the closest NOAA buoy, separately from the forecast. It uses buoys within 50 miles whose reading is less than 3 hours old, and says so when there isn't one. Coverage is mostly around the United States. Readings come from NOAA's National Data Buoy Center, need no API key, and are cached for 10 minutes.
+
 ## Database configuration
 
 Production can provide `JAWSDB_URL`. Local development uses `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. Do not commit `.env` or credentials.

@@ -43,6 +43,28 @@
       <p>Tide predictions are not included in this forecast.</p>
     </section>
 
+    {% if buoy.status == 'ok' %}
+    <section class="box" aria-labelledby="buoy-heading">
+      <h2 id="buoy-heading">Latest buoy reading</h2>
+      <p>Buoy <a href="https://www.ndbc.noaa.gov/station_page.php?station={{ buoy.station|urlencode }}" target="_blank" rel="noopener">{{ buoy.station }}</a>
+        · {{ buoy.distance_miles }} mile{{ '' if buoy.distance_miles == 1 else 's' }} away
+        · measured {{ buoy.observed_at }} local time ({{ buoy.age }})</p>
+      <ul>
+        <li><strong>Significant wave height:</strong> {{ buoy.wave_height_ft }} ft</li>
+        <li><strong>Dominant period:</strong>
+          {% if buoy.wave_period is not none %}{{ buoy.wave_period|round|int }} seconds{% else %}Not reported{% endif %}
+        </li>
+      </ul>
+      <p>Measured at the buoy, not at the beach. Waves at the beach can be much smaller or larger. Source: NOAA National Data Buoy Center.</p>
+    </section>
+    {% elif buoy.status == 'none' %}
+    <p>No buoy within {{ buoy.max_distance }} miles is reporting wave height, so only the forecast is shown.</p>
+    {% elif buoy.status == 'stale' %}
+    <p>The nearby buoy readings are more than {{ buoy.max_age_hours }} hours old, so only the forecast is shown.</p>
+    {% else %}
+    <p>Buoy readings are temporarily unavailable, so only the forecast is shown.</p>
+    {% endif %}
+
     <section aria-labelledby="hourly-heading">
       <h2 id="hourly-heading">Next 24 hours</h2>
       <div class="table-wrap" style="overflow-x:auto">
