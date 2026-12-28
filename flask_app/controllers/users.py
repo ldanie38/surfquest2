@@ -46,9 +46,12 @@ def register():
     if not User.validate_user(request.form):
         return redirect('/')
 
+    username = request.form["username"].strip()
+    email = request.form["email"].strip()
+
     # Check for existing username and email
-    existing_user = User.get_by_username({"username": request.form["username"]})
-    existing_email = User.get_by_email({"email": request.form["email"]})
+    existing_user = User.get_by_username({"username": username})
+    existing_email = User.get_by_email({"email": email})
 
     if existing_user:
         flash("Username is already taken. Please choose another.")
@@ -62,8 +65,8 @@ def register():
     pw_hash = bcrypt.generate_password_hash(request.form['password'])
     
     data = {
-        "username": request.form["username"],
-        "email": request.form["email"],
+        "username": username,
+        "email": email,
         "password": pw_hash,
         "is_admin": False,
     }
@@ -75,7 +78,7 @@ def register():
         flash("We could not create your account. Please try again.")
         return redirect('/')
     session['user_id'] = user_id
-    session['username'] = request.form["username"]  # Store username in session
+    session['username'] = username  # Store username in session
     session['is_admin'] = False
 
     flash("Account created successfully!")

@@ -93,7 +93,7 @@ def create_blog():
         BlogPost.save(data)
         flash("Post created!", "success")
     except Exception as e:
-        print("❌ SQL error in create_blog:", e)
+        app.logger.error("Could not save blog post (%s).", type(e).__name__)
         flash("Couldn’t save post.", "danger")
 
     return redirect(url_for('blog'))

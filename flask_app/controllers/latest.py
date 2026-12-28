@@ -38,9 +38,6 @@ def inject_current_user():
 
 @app.route('/latest/new')
 def new_latest():
-    # DEBUG dump
-    print("SESSION AT /latest/new →", dict(session))
-
     if not is_admin():
         flash("Unauthorized!", "danger")
         return redirect('/')
