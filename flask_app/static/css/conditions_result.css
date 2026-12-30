@@ -8,11 +8,11 @@ body {
     line-height: 1.6;
     margin: 0; /* Remove default margin */
     padding: 0; /* Remove default padding */
-    height: 100vh; /* Full viewport height */
-    width: 100vw; /* Full viewport width */
+    min-height: 100vh; /* Grow with the forecast table */
     background-image: url('/static/img/conditions.jpg'); /* Path to your background image */
     background-size: cover; 
     background-repeat: no-repeat;
+    background-attachment: fixed;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -24,7 +24,7 @@ body {
 
 body::before {
     content: "";
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     width: 100%;
@@ -98,10 +98,45 @@ p {
 }
 
 .middle{
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 960px;
+    padding: 16px;
+}
+
+.middle > section{
+    background-color: rgba(255, 255, 255, 0.88);
+    border-radius: 5px;
+    margin: 20px 0;
+    padding: 12px;
+}
+
+.middle > p{
+    background-color: rgba(255, 255, 255, 0.88);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+}
+
+.middle li{
+    margin: 0;
+    padding: 6px 10px;
+}
+
+.middle table{
+    border-collapse: collapse;
+    margin: 0 auto;
+}
+
+.middle th, .middle td{
+    border-bottom: 1px solid rgba(0, 95, 140, 0.2);
+    padding: 8px 10px;
+    text-align: center;
+}
+
+.middle tbody th{
+    text-align: left;
+    white-space: nowrap;
 }
 
 iframe{
@@ -130,6 +165,12 @@ iframe{
     
     a:hover {
         color: #0056b3;
+    }
+
+    .middle a {
+        display: inline;
+        margin-top: 0;
+        text-decoration: underline;
     }
     
 

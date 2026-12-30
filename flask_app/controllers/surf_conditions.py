@@ -5,6 +5,7 @@ import requests
 from flask import render_template, request
 
 from flask_app import app
+from flask_app.buoys import latest_buoy_reading
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -160,7 +161,8 @@ def surf_conditions():
         ), 503
 
     weather_index_by_time = {value: index for index, value in enumerate(weather_times)}
-    start_index = _first_future_hour(times, marine_data.get("utc_offset_seconds") or 0)
+    utc_offset_seconds = marine_data.get("utc_offset_seconds") or 0
+    start_index = _first_future_hour(times, utc_offset_seconds)
     forecast_hours = []
 
     for marine_index in range(start_index, min(start_index + 24, len(times))):
@@ -197,6 +199,10 @@ def surf_conditions():
     if not location_label:
         location_label = f"{latitude:.4f}, {longitude:.4f}"
 
+    buoy = latest_buoy_reading(
+        latitude, longitude, timezone(timedelta(seconds=utc_offset_seconds))
+    )
+
     return render_template(
         "surf_conditions.html",
         location=location_label,
@@ -204,6 +210,7 @@ def surf_conditions():
         longitude=longitude,
         forecast_hours=forecast_hours,
         current=forecast_hours[0],
+        buoy=buoy,
     )
 
 
